@@ -1,0 +1,271 @@
+import { EventEmitter } from 'node:events'
+import { powerMonitor } from 'electron'
+import type { PauseReason, Settings, TimerMode, TimerSnapshot } from '../shared/types'
+import { addSedentarySeconds, addStat, getSettings, updateSettings } from './store'
+
+export interface BreakStartInfo {
+  origin: 'auto' | 'manual'
+}
+
+function minutesOf(hhmm: string): number {
+  const [h = '0', m = '0'] = hhmm.split(':')
+  const total = Number(h) * 60 + Number(m)
+  return Number.isFinite(total) ? total : 0
+}
+
+/** 支持跨午夜的免打扰时段判断 */
+function isWithinDnd(start: string, end: string, now: Date): boolean {
+  const s = minutesOf(start)
+  const e = minutesOf(end)
+  if (s === e) return false
+  const cur = now.getHours() * 60 + now.getMinutes()
+  return s < e ? cur >= s && cur < e : cur >= s || cur < e
+}
+
+/**
+ * 计时状态机（唯一数据源）。
+ * 用绝对时间戳 endAt 计算剩余时间，休眠/卡顿唤醒后不会漂移。
+ */
+class TimerEngine extends EventEmitter {
+  private mode: TimerMode = 'working'
+  private endAt = 0
+  private phaseTotalMs = 0
+  private pausedRemainingMs = 0
+  private pausedFrom: Exclude<TimerMode, 'paused'> = 'working'
+  private pauseReason: PauseReason = null
+  private autoPaused = false
+  private pendingSedentary = 0
+  private pendingSedentaryHour = new Date().getHours()
+  private eyeCareElapsedSec = 0
+  private waterElapsedSec = 0
+  private handle: NodeJS.Timeout | null = null
+
+  start(): void {
+    if (this.handle) return
+    this.beginWorking()
+    this.handle = setInterval(() => this.tick(), 1000)
+  }
+
+  stop(): void {
+    if (this.handle) {
+      clearInterval(this.handle)
+      this.handle = null
+    }
+    this.flushSedentary()
+  }
+
+  snapshot(): TimerSnapshot {
+    const settings = getSettings()
+    const remainingMs
+      = this.mode === 'paused'
+        ? this.pausedRemainingMs
+        : Math.max(0, this.endAt - Date.now())
+
+    const eyeCareRemainingMs = settings.eyeCareEnabled
+      ? Math.max(0, settings.eyeCareMinutes * 60 - this.eyeCareElapsedSec) * 1000
+      : null
+    const waterRemainingMs = settings.waterEnabled
+      ? Math.max(0, settings.waterMinutes * 60 - this.waterElapsedSec) * 1000
+      : null
+
+    return {
+      mode: this.mode,
+      remainingMs,
+      totalMs: Math.max(this.phaseTotalMs, 1),
+      autoPaused: this.autoPaused,
+      pauseReason: this.pauseReason,
+      eyeCareRemainingMs,
+      waterRemainingMs,
+    }
+  }
+
+  pause(reason: 'manual' | 'idle' | 'dnd' = 'manual'): void {
+    if (this.mode === 'paused') return
+    this.flushSedentary()
+    this.pausedFrom = this.mode
+    this.pausedRemainingMs = Math.max(0, this.endAt - Date.now())
+    this.mode = 'paused'
+    this.pauseReason = reason
+    this.autoPaused = reason !== 'manual'
+    this.emit('change')
+  }
+
+  resume(): void {
+    if (this.mode !== 'paused') return
+    this.mode = this.pausedFrom
+    this.endAt = Date.now() + this.pausedRemainingMs
+    this.pauseReason = null
+    this.autoPaused = false
+    this.emit('change')
+  }
+
+  startBreak(origin: 'auto' | 'manual' = 'manual'): void {
+    if (this.mode === 'breaking') return
+    this.flushSedentary()
+    this.mode = 'breaking'
+    this.phaseTotalMs = this.breakDurationMs()
+    this.endAt = Date.now() + this.phaseTotalMs
+    this.pauseReason = null
+    this.autoPaused = false
+    if (origin === 'auto') addStat('prompts')
+    this.emit('break-start', { origin } satisfies BreakStartInfo)
+    this.emit('change')
+  }
+
+  endBreak(): void {
+    if (this.mode !== 'breaking') return
+    addStat('breaks')
+    this.eyeCareElapsedSec = 0
+    this.beginWorking()
+    this.emit('break-end')
+    this.emit('change')
+  }
+
+  /** 稍后提醒：结束本次休息，延迟 snoozeMinutes 后再提醒 */
+  snooze(minutes?: number): void {
+    const delay = minutes && minutes > 0 ? minutes : getSettings().snoozeMinutes
+    if (this.mode === 'breaking') addStat('snoozes')
+    this.mode = 'working'
+    this.phaseTotalMs = delay * 60_000
+    this.endAt = Date.now() + this.phaseTotalMs
+    this.pauseReason = null
+    this.autoPaused = false
+    this.emit('change')
+  }
+
+  /** 延长当前工作倒计时 */
+  extendWork(minutes = 5): void {
+    if (minutes <= 0) return
+    const deltaMs = minutes * 60_000
+    if (this.mode === 'working') {
+      this.endAt += deltaMs
+      this.phaseTotalMs += deltaMs
+      this.emit('change')
+    } else if (this.mode === 'paused' && this.pausedFrom === 'working') {
+      this.pausedRemainingMs += deltaMs
+      this.phaseTotalMs += deltaMs
+      this.emit('change')
+    }
+  }
+
+  /** 重置当前周期 */
+  resetCycle(): void {
+    this.flushSedentary()
+    this.beginWorking()
+    this.emit('change')
+  }
+
+  resetEyeCare(): void {
+    this.eyeCareElapsedSec = 0
+    this.emit('change')
+  }
+
+  resetWater(): void {
+    this.waterElapsedSec = 0
+    this.emit('change')
+  }
+
+  applySettings(patch: Partial<Settings>): Settings {
+    const before = getSettings()
+    const after = updateSettings(patch)
+    if (this.mode === 'working' && after.workMinutes !== before.workMinutes) {
+      this.phaseTotalMs = this.workDurationMs()
+      this.endAt = Date.now() + this.phaseTotalMs
+    } else if (this.mode === 'breaking' && after.breakMinutes !== before.breakMinutes) {
+      this.phaseTotalMs = this.breakDurationMs()
+      this.endAt = Date.now() + this.phaseTotalMs
+    }
+    if (!after.eyeCareEnabled) this.eyeCareElapsedSec = 0
+    if (!after.waterEnabled) this.waterElapsedSec = 0
+    this.emit('change')
+    return after
+  }
+
+  private workDurationMs(): number {
+    return getSettings().workMinutes * 60_000
+  }
+
+  private breakDurationMs(): number {
+    return getSettings().breakMinutes * 60_000
+  }
+
+  private beginWorking(): void {
+    this.mode = 'working'
+    this.phaseTotalMs = this.workDurationMs()
+    this.endAt = Date.now() + this.phaseTotalMs
+    this.pauseReason = null
+    this.autoPaused = false
+  }
+
+  private flushSedentary(): void {
+    if (this.pendingSedentary > 0) {
+      addSedentarySeconds(this.pendingSedentary, this.pendingSedentaryHour)
+      this.pendingSedentary = 0
+    }
+  }
+
+  private tick(): void {
+    const settings = getSettings()
+    const now = new Date()
+    const dndActive
+      = settings.dndEnabled && isWithinDnd(settings.dndStart, settings.dndEnd, now)
+    const idleSeconds = settings.idlePauseEnabled ? powerMonitor.getSystemIdleTime() : 0
+    const idleThreshold = settings.idleThresholdMinutes * 60
+
+    // 免打扰时段：自动暂停，结束后按空闲情况恢复
+    if (dndActive && this.mode !== 'paused') {
+      this.pause('dnd')
+    } else if (!dndActive && this.mode === 'paused' && this.pauseReason === 'dnd') {
+      if (settings.idlePauseEnabled && idleSeconds >= idleThreshold) {
+        this.pauseReason = 'idle'
+      } else {
+        this.resume()
+      }
+    }
+
+    // 空闲检测：仅在工作阶段自动暂停，避免休息计时被“离开”打断
+    if (this.mode === 'working' && settings.idlePauseEnabled) {
+      if (idleSeconds >= idleThreshold) this.pause('idle')
+    } else if (this.mode === 'paused' && this.pauseReason === 'idle') {
+      if (!settings.idlePauseEnabled || powerMonitor.getSystemIdleTime() < 30) this.resume()
+    }
+
+    // 阶段结束
+    if (this.mode === 'working' && Date.now() >= this.endAt) {
+      this.startBreak('auto')
+    } else if (this.mode === 'breaking' && Date.now() >= this.endAt) {
+      this.endBreak()
+    }
+
+    // 工作阶段累计久坐与微提醒计时
+    if (this.mode === 'working') {
+      const hour = now.getHours()
+      if (this.pendingSedentary > 0 && hour !== this.pendingSedentaryHour) {
+        this.flushSedentary()
+      }
+      this.pendingSedentaryHour = hour
+      this.pendingSedentary += 1
+      if (this.pendingSedentary >= 30) this.flushSedentary()
+
+      if (settings.eyeCareEnabled) {
+        this.eyeCareElapsedSec += 1
+        if (this.eyeCareElapsedSec >= settings.eyeCareMinutes * 60) {
+          this.eyeCareElapsedSec = 0
+          this.emit('eye-care-due')
+        }
+      }
+
+      if (settings.waterEnabled) {
+        this.waterElapsedSec += 1
+        if (this.waterElapsedSec >= settings.waterMinutes * 60) {
+          this.waterElapsedSec = 0
+          this.emit('water-due')
+        }
+      }
+    }
+
+    this.emit('tick', this.snapshot())
+  }
+}
+
+export const timer = new TimerEngine()
