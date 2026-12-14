@@ -65,6 +65,7 @@ const themeLabel = computed(() => {
 
 const chipClass = computed(() => {
   const mode = state.value?.timer.mode
+  if (mode === 'off-duty') return 'chip-muted'
   if (mode === 'breaking') return 'chip-sky'
   if (mode === 'paused') return 'chip-amber'
   return 'chip-accent'
@@ -73,6 +74,7 @@ const chipClass = computed(() => {
 const statusText = computed(() => {
   const timer = state.value?.timer
   if (!timer) return ''
+  if (timer.mode === 'off-duty') return '已下班'
   const clock = formatClock(timer.remainingMs)
   if (timer.mode === 'breaking') return `休息中 · ${clock}`
   if (timer.mode === 'paused') return `已暂停 · ${clock}`
@@ -145,6 +147,11 @@ function hideToTray(): void {
 .chip-amber {
   background: var(--amber-soft);
   color: var(--amber-text);
+}
+
+.chip-muted {
+  background: var(--bg-soft);
+  color: var(--text-muted);
 }
 
 .win-btn {

@@ -51,7 +51,7 @@ export interface Settings {
   dndEnd: string
 }
 
-export type TimerMode = 'working' | 'breaking' | 'paused'
+export type TimerMode = 'working' | 'breaking' | 'paused' | 'off-duty'
 
 export type PauseReason = 'manual' | 'idle' | 'dnd' | null
 
@@ -74,6 +74,10 @@ export interface DailyStats {
   waterCups: number
   eyeRests: number
   snoozes: number
+  /** 今日首次上班打卡时间 HH:mm */
+  clockInTime: string | null
+  /** 今日最后一次下班打卡时间 HH:mm（在班中为 null） */
+  clockOutTime: string | null
   /** 24 小时每小时累计久坐秒数（长度 24） */
   hourlySedentary: number[]
 }

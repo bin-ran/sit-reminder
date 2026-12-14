@@ -28,6 +28,7 @@ function formatClock(ms: number): string {
 
 function statusText(): string {
   const snapshot = timer.snapshot()
+  if (snapshot.mode === 'off-duty') return '已下班 · 好好休息'
   const clock = formatClock(snapshot.remainingMs)
   if (snapshot.mode === 'paused') {
     const reason
@@ -52,15 +53,20 @@ function refresh(): void {
 
   const snapshot = timer.snapshot()
   const settings = getSettings()
+  const isOffDuty = snapshot.mode === 'off-duty'
   const template: MenuItemConstructorOptions[] = [
     { label: statusText(), enabled: false },
     { type: 'separator' },
+    isOffDuty
+      ? { label: '上班打卡', click: () => timer.clockIn() }
+      : { label: '下班打卡（暂停今日提醒）', click: () => timer.clockOut() },
+    { type: 'separator' },
     snapshot.mode === 'paused'
-      ? { label: '继续计时', click: () => timer.resume() }
-      : { label: '暂停计时', click: () => timer.pause('manual') },
+      ? { label: '继续计时', enabled: !isOffDuty, click: () => timer.resume() }
+      : { label: '暂停计时', enabled: !isOffDuty, click: () => timer.pause('manual') },
     {
       label: '立即休息',
-      enabled: snapshot.mode !== 'breaking',
+      enabled: !isOffDuty && snapshot.mode !== 'breaking',
       click: () => timer.startBreak('manual'),
     },
     {

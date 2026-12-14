@@ -1,7 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { powerMonitor } from 'electron'
 import type { PauseReason, Settings, TimerMode, TimerSnapshot } from '../shared/types'
-import { addSedentarySeconds, addStat, getSettings, updateSettings } from './store'
+import {
+  addSedentarySeconds,
+  addStat,
+  getSettings,
+  recordClockIn,
+  recordClockOut,
+  updateSettings,
+} from './store'
 
 export interface BreakStartInfo {
   origin: 'auto' | 'manual'
@@ -31,7 +38,7 @@ class TimerEngine extends EventEmitter {
   private endAt = 0
   private phaseTotalMs = 0
   private pausedRemainingMs = 0
-  private pausedFrom: Exclude<TimerMode, 'paused'> = 'working'
+  private pausedFrom: 'working' | 'breaking' = 'working'
   private pauseReason: PauseReason = null
   private autoPaused = false
   private pendingSedentary = 0
@@ -42,6 +49,7 @@ class TimerEngine extends EventEmitter {
 
   start(): void {
     if (this.handle) return
+    recordClockIn()
     this.beginWorking()
     this.handle = setInterval(() => this.tick(), 1000)
   }
@@ -56,15 +64,17 @@ class TimerEngine extends EventEmitter {
 
   snapshot(): TimerSnapshot {
     const settings = getSettings()
-    const remainingMs
-      = this.mode === 'paused'
+    const isOffDuty = this.mode === 'off-duty'
+    const remainingMs = isOffDuty
+      ? 0
+      : this.mode === 'paused'
         ? this.pausedRemainingMs
         : Math.max(0, this.endAt - Date.now())
 
-    const eyeCareRemainingMs = settings.eyeCareEnabled
+    const eyeCareRemainingMs = !isOffDuty && settings.eyeCareEnabled
       ? Math.max(0, settings.eyeCareMinutes * 60 - this.eyeCareElapsedSec) * 1000
       : null
-    const waterRemainingMs = settings.waterEnabled
+    const waterRemainingMs = !isOffDuty && settings.waterEnabled
       ? Math.max(0, settings.waterMinutes * 60 - this.waterElapsedSec) * 1000
       : null
 
@@ -80,7 +90,7 @@ class TimerEngine extends EventEmitter {
   }
 
   pause(reason: 'manual' | 'idle' | 'dnd' = 'manual'): void {
-    if (this.mode === 'paused') return
+    if (this.mode === 'paused' || this.mode === 'off-duty') return
     this.flushSedentary()
     this.pausedFrom = this.mode
     this.pausedRemainingMs = Math.max(0, this.endAt - Date.now())
@@ -100,7 +110,7 @@ class TimerEngine extends EventEmitter {
   }
 
   startBreak(origin: 'auto' | 'manual' = 'manual'): void {
-    if (this.mode === 'breaking') return
+    if (this.mode === 'breaking' || this.mode === 'off-duty') return
     this.flushSedentary()
     this.mode = 'breaking'
     this.phaseTotalMs = this.breakDurationMs()
@@ -123,6 +133,7 @@ class TimerEngine extends EventEmitter {
 
   /** 稍后提醒：结束本次休息，延迟 snoozeMinutes 后再提醒 */
   snooze(minutes?: number): void {
+    if (this.mode === 'off-duty') return
     const delay = minutes && minutes > 0 ? minutes : getSettings().snoozeMinutes
     if (this.mode === 'breaking') addStat('snoozes')
     this.mode = 'working'
@@ -150,8 +161,34 @@ class TimerEngine extends EventEmitter {
 
   /** 重置当前周期 */
   resetCycle(): void {
+    if (this.mode === 'off-duty') return
     this.flushSedentary()
     this.beginWorking()
+    this.emit('change')
+  }
+
+  /** 上班打卡：开启新工作周期并恢复所有提醒 */
+  clockIn(): void {
+    this.eyeCareElapsedSec = 0
+    this.waterElapsedSec = 0
+    recordClockIn()
+    this.beginWorking()
+    this.emit('change')
+  }
+
+  /** 下班打卡：结算久坐时长并停止全部提醒，直到下次上班 */
+  clockOut(): void {
+    if (this.mode === 'off-duty') return
+    this.flushSedentary()
+    this.mode = 'off-duty'
+    this.endAt = 0
+    this.pausedRemainingMs = 0
+    this.phaseTotalMs = this.workDurationMs()
+    this.pauseReason = null
+    this.autoPaused = false
+    this.eyeCareElapsedSec = 0
+    this.waterElapsedSec = 0
+    recordClockOut()
     this.emit('change')
   }
 
@@ -205,6 +242,11 @@ class TimerEngine extends EventEmitter {
   }
 
   private tick(): void {
+    if (this.mode === 'off-duty') {
+      this.emit('tick', this.snapshot())
+      return
+    }
+
     const settings = getSettings()
     const now = new Date()
     const dndActive

@@ -152,11 +152,15 @@ function syncAutoLaunch(enabled: boolean): void {
 function refreshShortcuts(): void {
   syncShortcuts(getSettings().shortcutsEnabled, {
     onTogglePause: () => {
-      if (timer.snapshot().mode === 'paused') timer.resume()
+      const mode = timer.snapshot().mode
+      if (mode === 'off-duty') return
+      if (mode === 'paused') timer.resume()
       else timer.pause('manual')
     },
     onBreakNow: () => {
-      if (timer.snapshot().mode !== 'breaking') timer.startBreak('manual')
+      const mode = timer.snapshot().mode
+      if (mode === 'off-duty' || mode === 'breaking') return
+      timer.startBreak('manual')
     },
   })
 }
@@ -234,6 +238,14 @@ function registerIpcHandlers(): void {
   })
   ipcMain.handle('timer:reset', () => {
     timer.resetCycle()
+    return buildState()
+  })
+  ipcMain.handle('timer:clock-in', () => {
+    timer.clockIn()
+    return buildState()
+  })
+  ipcMain.handle('timer:clock-out', () => {
+    timer.clockOut()
     return buildState()
   })
   ipcMain.handle('preset:apply', (_event, presetId: unknown) => {

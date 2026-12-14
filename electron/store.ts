@@ -52,6 +52,8 @@ export function emptyDaily(): DailyStats {
     waterCups: 0,
     eyeRests: 0,
     snoozes: 0,
+    clockInTime: null,
+    clockOutTime: null,
     hourlySedentary: Array.from({ length: 24 }, () => 0),
   }
 }
@@ -69,6 +71,8 @@ function normalizeDaily(raw: Partial<DailyStats> | undefined): DailyStats {
     waterCups: typeof raw.waterCups === 'number' ? raw.waterCups : 0,
     eyeRests: typeof raw.eyeRests === 'number' ? raw.eyeRests : 0,
     snoozes: typeof raw.snoozes === 'number' ? raw.snoozes : 0,
+    clockInTime: typeof raw.clockInTime === 'string' ? raw.clockInTime : null,
+    clockOutTime: typeof raw.clockOutTime === 'string' ? raw.clockOutTime : null,
     hourlySedentary: hourly,
   }
 }
@@ -115,7 +119,30 @@ export function getStats(): Record<string, DailyStats> {
   return data.stats
 }
 
-type NumericStatField = Exclude<keyof DailyStats, 'hourlySedentary'>
+type NumericStatField = Exclude<keyof DailyStats, 'hourlySedentary' | 'clockInTime' | 'clockOutTime'>
+
+function formatHHMM(date = new Date()): string {
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+export function recordClockIn(date = new Date()): void {
+  const key = dateKey(date)
+  const stats = data.stats[key] ?? emptyDaily()
+  if (!stats.clockInTime) stats.clockInTime = formatHHMM(date)
+  stats.clockOutTime = null
+  data.stats[key] = stats
+  scheduleSave()
+}
+
+export function recordClockOut(date = new Date()): void {
+  const key = dateKey(date)
+  const stats = data.stats[key] ?? emptyDaily()
+  stats.clockOutTime = formatHHMM(date)
+  data.stats[key] = stats
+  scheduleSave()
+}
 
 export function addStat(field: NumericStatField, amount = 1): void {
   const key = dateKey()

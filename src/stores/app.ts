@@ -91,6 +91,14 @@ export const useAppStore = defineStore('app', () => {
     state.value = await window.binran.resetCycle()
   }
 
+  async function clockIn(): Promise<void> {
+    state.value = await window.binran.clockIn()
+  }
+
+  async function clockOut(): Promise<void> {
+    state.value = await window.binran.clockOut()
+  }
+
   async function applyPreset(presetId: PresetId): Promise<void> {
     state.value = await window.binran.applyPreset(presetId)
   }
@@ -119,6 +127,8 @@ export const useAppStore = defineStore('app', () => {
     snooze,
     extendWork,
     resetCycle,
+    clockIn,
+    clockOut,
     applyPreset,
     addWater,
     completeEyeCare,

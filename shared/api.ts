@@ -9,6 +9,8 @@ export interface BinranApi {
   snooze(minutes?: number): Promise<AppState>
   extendWork(minutes?: number): Promise<AppState>
   resetCycle(): Promise<AppState>
+  clockIn(): Promise<AppState>
+  clockOut(): Promise<AppState>
   applyPreset(presetId: PresetId): Promise<AppState>
   addWater(delta?: number): Promise<AppState>
   completeEyeCare(): Promise<AppState>

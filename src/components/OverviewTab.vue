@@ -37,10 +37,10 @@
               <span
                 class="mt-1 font-sans text-[40px] font-bold leading-none tracking-tight tabular-nums text-[var(--text-primary)]"
               >
-                {{ remaining }}
+                {{ mode === 'off-duty' ? '--:--' : remaining }}
               </span>
               <span class="mt-1.5 text-[11px] text-[var(--text-secondary)]">
-                {{ percent }}% · {{ targetTimeLabel }}
+                {{ mode === 'off-duty' ? '今日已休息' : `${percent}% · ${targetTimeLabel}` }}
               </span>
             </div>
           </div>
@@ -59,13 +59,27 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 pt-1">
-              <template v-if="mode === 'breaking'">
+              <template v-if="mode === 'off-duty'">
+                <button class="btn-primary" @click="app.clockIn()">
+                  <span class="i-carbon-sunrise text-base" />
+                  上班打卡
+                </button>
+              </template>
+              <template v-else-if="mode === 'breaking'">
                 <button class="btn-primary" @click="app.skipBreak()">
                   <span class="i-carbon-checkmark-filled text-base" />
                   我休息好了
                 </button>
                 <button class="btn-secondary" @click="app.snooze()">
                   {{ settings?.snoozeMinutes ?? 5 }} 分钟后再提醒
+                </button>
+                <button
+                  class="btn-ghost"
+                  title="结束今日全部提醒"
+                  @click="app.clockOut()"
+                >
+                  <span class="i-carbon-sunset text-sm" />
+                  下班
                 </button>
               </template>
               <template v-else>
@@ -98,6 +112,14 @@
                   @click="app.resetCycle()"
                 >
                   <span class="i-carbon-reset text-sm" />
+                </button>
+                <button
+                  class="btn-ghost"
+                  title="下班打卡，停止今日全部提醒"
+                  @click="app.clockOut()"
+                >
+                  <span class="i-carbon-sunset text-sm" />
+                  下班
                 </button>
               </template>
             </div>
@@ -144,9 +166,11 @@
               <h3 class="text-sm font-semibold text-[var(--text-primary)]">今日饮水</h3>
               <p class="text-xs text-[var(--text-muted)]">
                 {{
-                  waterNextLabel
-                    ? `下次提醒约 ${waterNextLabel}`
-                    : '未开启定时饮水提醒'
+                  mode === 'off-duty'
+                    ? '已下班，提醒已暂停'
+                    : waterNextLabel
+                      ? `下次提醒约 ${waterNextLabel}`
+                      : '未开启定时饮水提醒'
                 }}
               </p>
             </div>
@@ -196,9 +220,11 @@
               </h3>
               <p class="text-xs text-[var(--text-muted)]">
                 {{
-                  eyeCareNextLabel
-                    ? `距下次远眺 ${eyeCareNextLabel}`
-                    : '每 20 分钟远眺 6 米外 20 秒'
+                  mode === 'off-duty'
+                    ? '已下班，提醒已暂停'
+                    : eyeCareNextLabel
+                      ? `距下次远眺 ${eyeCareNextLabel}`
+                      : '每 20 分钟远眺 6 米外 20 秒'
                 }}
               </p>
             </div>
@@ -292,7 +318,7 @@ const remaining = computed(() => formatClock(timer.value?.remainingMs ?? 0))
 
 const percent = computed(() => {
   const current = timer.value
-  if (!current || current.totalMs <= 0) return 0
+  if (!current || current.mode === 'off-duty' || current.totalMs <= 0) return 0
   const val = (1 - current.remainingMs / current.totalMs) * 100
   return Math.min(100, Math.max(0, Math.round(val)))
 })
@@ -300,35 +326,41 @@ const percent = computed(() => {
 const dashOffset = computed(() => CIRCUMFERENCE * (1 - percent.value / 100))
 
 const ringColor = computed(() => {
+  if (mode.value === 'off-duty') return 'var(--border-strong)'
   if (mode.value === 'breaking') return 'var(--sky)'
   if (mode.value === 'paused') return 'var(--amber)'
   return 'var(--accent)'
 })
 
 const phaseBadge = computed(() => {
+  if (mode.value === 'off-duty') return 'OFF DUTY'
   if (mode.value === 'breaking') return 'RESTING'
   if (mode.value === 'paused') return 'PAUSED'
   return 'FOCUSING'
 })
 
 const targetTimeLabel = computed(() => {
+  if (mode.value === 'off-duty') return '已下班'
   if (mode.value === 'paused') return '已暂停'
   return `预计 ${formatTargetTime(timer.value?.remainingMs ?? 0)}`
 })
 
 const statusLabel = computed(() => {
+  if (mode.value === 'off-duty') return '已下班'
   if (mode.value === 'breaking') return '休息中'
   if (mode.value === 'paused') return '已暂停'
   return '专注中'
 })
 
 const badgeClass = computed(() => {
+  if (mode.value === 'off-duty') return 'badge-muted'
   if (mode.value === 'breaking') return 'badge-sky'
   if (mode.value === 'paused') return 'badge-amber'
   return 'badge-accent'
 })
 
 const heroTitle = computed(() => {
+  if (mode.value === 'off-duty') return '今日已下班，好好休息'
   if (mode.value === 'breaking') return '起身活动，放松身体'
   if (mode.value === 'paused') {
     const reason = timer.value?.pauseReason
@@ -340,6 +372,12 @@ const heroTitle = computed(() => {
 })
 
 const heroSubtitle = computed(() => {
+  if (mode.value === 'off-duty') {
+    const out = today.value?.clockOutTime
+    return out
+      ? `已于 ${out} 下班并暂停全部久坐、护眼与喝水提醒`
+      : '已暂停全部久坐、护眼与喝水提醒，明天或随时点击上班打卡'
+  }
   if (mode.value === 'breaking') {
     return `本轮休息 ${settings.value?.breakMinutes ?? 5} 分钟，建议远离屏幕走动一下`
   }
@@ -394,6 +432,11 @@ const eyeCareNextLabel = computed(() => {
 .badge-amber {
   background: var(--amber-soft);
   color: var(--amber-text);
+}
+
+.badge-muted {
+  background: var(--bg-soft);
+  color: var(--text-muted);
 }
 
 .btn-primary,

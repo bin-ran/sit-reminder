@@ -97,6 +97,11 @@
             <p class="text-[var(--text-secondary)]">
               饮水 {{ day.waterCups }} 杯 · 护眼 {{ day.eyeRests }} 次
             </p>
+            <p v-if="day.clockInTime || day.clockOutTime" class="text-[var(--text-muted)]">
+              {{ day.clockInTime ? `上班 ${day.clockInTime}` : '' }}
+              {{ day.clockInTime && day.clockOutTime ? ' · ' : '' }}
+              {{ day.clockOutTime ? `下班 ${day.clockOutTime}` : '' }}
+            </p>
           </div>
 
           <span class="font-mono text-[11px] text-[var(--text-muted)]">

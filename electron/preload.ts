@@ -13,6 +13,8 @@ const api: BinranApi = {
   extendWork: (minutes?: number) =>
     ipcRenderer.invoke('timer:extend', minutes) as Promise<AppState>,
   resetCycle: () => ipcRenderer.invoke('timer:reset') as Promise<AppState>,
+  clockIn: () => ipcRenderer.invoke('timer:clock-in') as Promise<AppState>,
+  clockOut: () => ipcRenderer.invoke('timer:clock-out') as Promise<AppState>,
   applyPreset: (presetId: PresetId) =>
     ipcRenderer.invoke('preset:apply', presetId) as Promise<AppState>,
   addWater: (delta?: number) =>
