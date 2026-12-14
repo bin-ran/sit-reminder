@@ -1,4 +1,4 @@
-import { BrowserWindow, screen } from 'electron'
+import { BrowserWindow, nativeImage, screen } from 'electron'
 import path from 'node:path'
 import type { BreakWindowMode, SoundStyle } from '../shared/types'
 import { DIST_ELECTRON, PUBLIC_DIR, RENDERER_DIST, VITE_DEV_SERVER_URL } from './env'
@@ -11,6 +11,12 @@ let quitting = false
 
 export function markQuitting(): void {
   quitting = true
+}
+
+function appIcon() {
+  const png = nativeImage.createFromPath(path.join(PUBLIC_DIR, 'icon.png'))
+  if (!png.isEmpty()) return png
+  return nativeImage.createFromPath(path.join(PUBLIC_DIR, 'favicon.ico'))
 }
 
 function preloadPath(): string {
@@ -29,6 +35,7 @@ function loadRenderer(win: BrowserWindow, hashPath?: string): void {
 
 export function createMainWindow(): BrowserWindow {
   if (mainWin) return mainWin
+  const icon = appIcon()
   mainWin = new BrowserWindow({
     width: 1020,
     height: 700,
@@ -36,7 +43,7 @@ export function createMainWindow(): BrowserWindow {
     minHeight: 620,
     frame: false,
     title: '久坐提醒',
-    icon: path.join(PUBLIC_DIR, 'favicon.ico'),
+    icon,
     autoHideMenuBar: true,
     backgroundColor: '#f6f5f0',
     webPreferences: {
@@ -45,6 +52,9 @@ export function createMainWindow(): BrowserWindow {
       contextIsolation: true,
     },
   })
+  mainWin.setIcon(icon)
+  mainWin.setMenu(null)
+  mainWin.setMenuBarVisibility(false)
 
   loadRenderer(mainWin)
 

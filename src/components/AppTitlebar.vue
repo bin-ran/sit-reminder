@@ -2,26 +2,7 @@
   <header class="titlebar drag-region">
     <div class="flex items-center gap-2.5">
       <div class="brand-badge" aria-hidden="true">
-        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none">
-          <path
-            d="M12 3C7.5 3 4 6.8 4 11.4c0 4.2 3.1 7.8 7.4 8.5 4.9.8 8.6-2.9 8.6-7.7C20 7 16.4 3 12 3Z"
-            fill="currentColor"
-            fill-opacity="0.16"
-          />
-          <path
-            d="M12 7.5V12l3 2"
-            stroke="currentColor"
-            stroke-width="1.9"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <path
-            d="M15.5 4.8c1.9.9 3.4 2.6 4.1 4.6"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-          />
-        </svg>
+        <img src="/icon.svg" alt="" class="h-6 w-6 rounded-[6px]" />
       </div>
       <span class="text-[13px] font-semibold tracking-wide text-[var(--text-primary)]">
         久坐提醒
@@ -131,14 +112,13 @@ function hideToTray(): void {
 }
 
 .brand-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-soft);
-  color: var(--accent);
+  overflow: hidden;
 }
 
 .status-chip {

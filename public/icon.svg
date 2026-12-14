@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg-grad" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#58A377" />
+      <stop offset="52%" stop-color="#3B7A57" />
+      <stop offset="100%" stop-color="#25543A" />
+    </linearGradient>
+    <radialGradient id="glow" cx="32%" cy="24%" r="65%">
+      <stop offset="0%" stop-color="#A8E2BF" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#A8E2BF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="cream-grad" x1="160" y1="120" x2="360" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EDE9DC" />
+    </linearGradient>
+    <linearGradient id="leaf-grad" x1="290" y1="90" x2="410" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BCEFD0" />
+      <stop offset="100%" stop-color="#76CA99" />
+    </linearGradient>
+    <filter id="soft-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#143322" flood-opacity="0.32" />
+    </filter>
+  </defs>
+
+  <!-- 温润圆角方形底座 -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg-grad)" />
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#glow)" />
+  <rect
+    x="27"
+    y="27"
+    width="458"
+    height="458"
+    rx="109"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-opacity="0.22"
+    stroke-width="4"
+  />
+
+  <!-- 右上角嫩叶（象征起身呼吸与生机） -->
+  <path
+    d="M294 176 C294 114, 344 86, 396 92 C402 146, 370 194, 308 194 Z"
+    fill="url(#leaf-grad)"
+    filter="url(#soft-shadow)"
+  />
+  <path
+    d="M312 174 C334 152, 356 130, 376 112"
+    fill="none"
+    stroke="#25543A"
+    stroke-opacity="0.45"
+    stroke-width="8"
+    stroke-linecap="round"
+  />
+
+  <!-- 温润象牙白表盘主体 -->
+  <g filter="url(#soft-shadow)">
+    <circle cx="246" cy="272" r="134" fill="url(#cream-grad)" />
+  </g>
+
+  <!-- 内圈柔和刻度环 -->
+  <circle
+    cx="246"
+    cy="272"
+    r="106"
+    fill="none"
+    stroke="#3B7A57"
+    stroke-opacity="0.16"
+    stroke-width="10"
+  />
+  <path
+    d="M246 166 A106 106 0 0 1 352 272"
+    fill="none"
+    stroke="#3B7A57"
+    stroke-opacity="0.48"
+    stroke-width="10"
+    stroke-linecap="round"
+  />
+
+  <!-- 指针 -->
+  <path
+    d="M246 204 L246 272 L298 302"
+    fill="none"
+    stroke="#26563B"
+    stroke-width="24"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="246" cy="272" r="14" fill="#3B7A57" />
+</svg>

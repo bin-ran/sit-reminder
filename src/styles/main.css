@@ -66,8 +66,9 @@ body,
   background: var(--bg-canvas);
   color: var(--text-primary);
   font-family:
-    'DM Sans', 'PingFang SC', 'Microsoft YaHei UI', -apple-system, BlinkMacSystemFont,
+    'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', ui-sans-serif, system-ui,
     sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   -webkit-font-smoothing: antialiased;
 }
 

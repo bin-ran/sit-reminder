@@ -25,7 +25,7 @@
           <span class="text-xs font-medium tracking-wider text-emerald-300/85">
             {{ breathLabel }}
           </span>
-          <span class="mt-1 font-mono text-[54px] font-bold leading-none tabular-nums text-white">
+          <span class="mt-1 font-sans text-[54px] font-bold leading-none tracking-tight tabular-nums text-white">
             {{ countdown }}
           </span>
           <span class="mt-2 text-[11px] text-white/50">

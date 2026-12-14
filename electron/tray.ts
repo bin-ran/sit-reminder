@@ -90,11 +90,16 @@ function refresh(): void {
   tray.setContextMenu(Menu.buildFromTemplate(template))
 }
 
+function loadTrayIcon() {
+  const png = nativeImage.createFromPath(path.join(PUBLIC_DIR, 'icon.png'))
+  if (!png.isEmpty()) return png.resize({ width: 32, height: 32 })
+  return nativeImage.createFromPath(path.join(PUBLIC_DIR, 'favicon.ico'))
+}
+
 export function createTray(trayActions: TrayActions): void {
   if (tray) return
   actions = trayActions
-  const icon = nativeImage.createFromPath(path.join(PUBLIC_DIR, 'favicon.ico'))
-  tray = new Tray(icon)
+  tray = new Tray(loadTrayIcon())
   tray.setToolTip('久坐提醒')
   tray.on('click', () => actions?.showSettings())
 

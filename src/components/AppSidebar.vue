@@ -126,7 +126,7 @@ const presetLabel = computed(() => {
 }
 
 .kbd-tag {
-  font-family: 'DM Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   padding: 1px 5px;
   border-radius: 5px;

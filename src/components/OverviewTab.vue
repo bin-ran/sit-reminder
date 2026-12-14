@@ -35,7 +35,7 @@
                 {{ phaseBadge }}
               </span>
               <span
-                class="mt-1 font-mono text-[40px] font-bold leading-none tabular-nums text-[var(--text-primary)]"
+                class="mt-1 font-sans text-[40px] font-bold leading-none tracking-tight tabular-nums text-[var(--text-primary)]"
               >
                 {{ remaining }}
               </span>

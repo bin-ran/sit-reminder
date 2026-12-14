@@ -479,7 +479,7 @@ function auditionSound(style: SoundStyle): void {
   font-size: 13px;
   text-align: center;
   outline: none;
-  font-family: 'DM Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .num-input.compact {
