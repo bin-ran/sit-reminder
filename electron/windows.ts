@@ -53,8 +53,6 @@ export function createMainWindow(): BrowserWindow {
     },
   })
   mainWin.setIcon(icon)
-  mainWin.setMenu(null)
-  mainWin.setMenuBarVisibility(false)
 
   loadRenderer(mainWin)
 

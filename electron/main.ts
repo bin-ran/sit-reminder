@@ -13,10 +13,6 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     initStore()
-    // 仅在打包后设置 AppUserModelID，避免开发模式下 Windows 任务栏无法匹配快捷方式而回退为 Electron 图标
-    if (app.isPackaged) {
-      app.setAppUserModelId('cn.binran.sit-reminder')
-    }
     startApp()
   })
 
