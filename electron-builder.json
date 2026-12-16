@@ -9,7 +9,8 @@
     {
       "provider": "github",
       "owner": "bin-ran",
-      "repo": "sit-reminder"
+      "repo": "sit-reminder",
+      "releaseType": "release"
     }
   ],
   "win": {
