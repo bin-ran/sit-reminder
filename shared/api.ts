@@ -24,4 +24,8 @@ export interface BinranApi {
   windowHide(): Promise<void>
   windowIsMaximized(): Promise<boolean>
   onWindowMaximized(callback: (maximized: boolean) => void): () => void
+  checkForUpdates(): Promise<AppState>
+  downloadUpdate(): Promise<AppState>
+  quitAndInstall(): Promise<void>
+  openReleasePage(): Promise<void>
 }

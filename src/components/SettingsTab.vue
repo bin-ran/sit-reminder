@@ -391,6 +391,86 @@
         </div>
       </div>
     </section>
+
+    <!-- 版本与软件更新 -->
+    <section class="surface-card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 class="text-base font-semibold text-[var(--text-primary)]">版本与软件更新</h3>
+            <span class="version-pill">v{{ update?.currentVersion ?? '0.1.0' }}</span>
+          </div>
+          <p class="mt-1 text-xs" :class="updateStatusClass">
+            {{ updateStatusText }}
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            v-if="update?.status === 'downloaded'"
+            class="update-primary-btn"
+            @click="app.quitAndInstall()"
+          >
+            <span class="i-carbon-restart text-sm" />
+            重启并安装 v{{ update.availableVersion }}
+          </button>
+
+          <button
+            v-else-if="update?.status === 'available'"
+            class="update-primary-btn"
+            @click="app.downloadUpdate()"
+          >
+            <span class="i-carbon-download text-sm" />
+            立即下载 v{{ update.availableVersion }}
+          </button>
+
+          <button
+            v-else
+            class="preview-btn"
+            :disabled="update?.status === 'checking' || update?.status === 'downloading'"
+            @click="app.checkForUpdates()"
+          >
+            <span
+              class="i-carbon-renew text-sm"
+              :class="{ 'animate-spin': update?.status === 'checking' }"
+            />
+            {{
+              update?.status === 'checking'
+                ? '正在检查…'
+                : update?.status === 'downloading'
+                  ? `正在下载 ${update.downloadProgress ?? 0}%`
+                  : '检查更新'
+            }}
+          </button>
+
+          <button
+            class="preview-btn"
+            title="在浏览器中打开 GitHub Releases"
+            @click="app.openReleasePage()"
+          >
+            <span class="i-carbon-launch text-sm" />
+            发布页
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="update?.status === 'downloading'"
+        class="mt-3.5 h-1.5 overflow-hidden rounded-full bg-[var(--bg-soft)]"
+      >
+        <div
+          class="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+          :style="{ width: `${update.downloadProgress ?? 0}%` }"
+        />
+      </div>
+
+      <p
+        v-if="update?.releaseNotes && (update.status === 'available' || update.status === 'downloaded')"
+        class="mt-3 whitespace-pre-line rounded-xl bg-[var(--bg-soft)] px-3.5 py-2.5 text-xs leading-5 text-[var(--text-secondary)]"
+      >
+        {{ update.releaseNotes }}
+      </p>
+    </section>
   </div>
 </template>
 
@@ -407,6 +487,38 @@ const app = useAppStore()
 const { state } = storeToRefs(app)
 const settings = computed(() => state.value?.settings)
 const shortcuts = computed(() => state.value?.shortcuts)
+const update = computed(() => state.value?.update)
+
+const updateStatusText = computed(() => {
+  const u = update.value
+  if (!u) return '通过 GitHub Releases 自动检查更新'
+  switch (u.status) {
+    case 'checking':
+      return '正在连接 GitHub 检查最新版本…'
+    case 'available':
+      return `发现新版本 v${u.availableVersion}，点击右侧立即下载`
+    case 'not-available':
+      return u.lastCheckedAt
+        ? `已是最新版本（上次检查 ${u.lastCheckedAt}）`
+        : '已是最新版本'
+    case 'downloading':
+      return `正在下载安装包 (${u.downloadProgress ?? 0}%)…`
+    case 'downloaded':
+      return `新版本 v${u.availableVersion} 已下载就绪，重启后自动完成安装`
+    case 'error':
+      return u.errorMessage || '检查更新失败，可前往发布页手动下载'
+    case 'idle':
+    default:
+      return '每 12 小时自动检查 GitHub Releases 更新'
+  }
+})
+
+const updateStatusClass = computed(() => {
+  const st = update.value?.status
+  if (st === 'available' || st === 'downloaded') return 'text-[var(--accent-text)] font-medium'
+  if (st === 'error') return 'text-[var(--amber-text)]'
+  return 'text-[var(--text-muted)]'
+})
 
 const cycleMinuteFields = [
   { key: 'workMinutes', label: '工作时长', min: 1, max: 240 },
@@ -662,5 +774,40 @@ function auditionSound(style: SoundStyle): void {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+.version-pill {
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-soft);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.update-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.update-primary-btn:hover {
+  background: var(--accent-hover);
+}
+
+.preview-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 </style>

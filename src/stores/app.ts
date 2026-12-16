@@ -123,6 +123,22 @@ export const useAppStore = defineStore('app', () => {
     state.value = await window.binran.updateSettings(patch)
   }
 
+  async function checkForUpdates(): Promise<void> {
+    state.value = await window.binran.checkForUpdates()
+  }
+
+  async function downloadUpdate(): Promise<void> {
+    state.value = await window.binran.downloadUpdate()
+  }
+
+  async function quitAndInstall(): Promise<void> {
+    await window.binran.quitAndInstall()
+  }
+
+  async function openReleasePage(): Promise<void> {
+    await window.binran.openReleasePage()
+  }
+
   return {
     state,
     isMaximized,
@@ -143,5 +159,9 @@ export const useAppStore = defineStore('app', () => {
     addWater,
     completeEyeCare,
     updateSettings,
+    checkForUpdates,
+    downloadUpdate,
+    quitAndInstall,
+    openReleasePage,
   }
 })

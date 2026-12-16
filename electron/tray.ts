@@ -6,12 +6,14 @@ import type { PresetId } from '../shared/types'
 import { PUBLIC_DIR } from './env'
 import { getSettings } from './store'
 import { timer } from './timer'
+import { getUpdateState, quitAndInstall } from './updater'
 
 export interface TrayActions {
   showSettings: () => void
   toggleAutoLaunch: (enabled: boolean) => void
   applyPreset: (presetId: PresetId) => void
   addWater: () => void
+  checkForUpdates: () => void
   quit: () => void
 }
 
@@ -53,7 +55,25 @@ function refresh(): void {
 
   const snapshot = timer.snapshot()
   const settings = getSettings()
+  const update = getUpdateState()
   const isOffDuty = snapshot.mode === 'off-duty'
+
+  const updateItem: MenuItemConstructorOptions
+    = update.status === 'downloaded' && update.availableVersion
+      ? {
+          label: `重启更新至 v${update.availableVersion}`,
+          click: () => quitAndInstall(),
+        }
+      : update.status === 'available' && update.availableVersion
+        ? {
+            label: `发现新版本 v${update.availableVersion}`,
+            click: () => actions!.showSettings(),
+          }
+        : {
+            label: update.status === 'checking' ? '正在检查更新…' : '检查更新',
+            enabled: update.status !== 'checking',
+            click: () => actions!.checkForUpdates(),
+          }
   const template: MenuItemConstructorOptions[] = [
     { label: statusText(), enabled: false },
     { type: 'separator' },
@@ -84,6 +104,7 @@ function refresh(): void {
     },
     { type: 'separator' },
     { label: '打开主面板', click: () => actions!.showSettings() },
+    updateItem,
     {
       label: '开机自启',
       type: 'checkbox',
@@ -94,6 +115,10 @@ function refresh(): void {
     { label: '退出', click: () => actions!.quit() },
   ]
   tray.setContextMenu(Menu.buildFromTemplate(template))
+}
+
+export function refreshTray(): void {
+  refresh()
 }
 
 function loadTrayIcon() {

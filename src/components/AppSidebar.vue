@@ -9,7 +9,12 @@
         @click="$emit('update:modelValue', item.id)"
       >
         <span :class="item.icon" class="text-[17px]" />
-        <span>{{ item.label }}</span>
+        <span class="flex-1">{{ item.label }}</span>
+        <span
+          v-if="item.id === 'settings' && hasUpdateBadge"
+          class="update-dot"
+          title="发现可用更新"
+        />
       </button>
     </nav>
 
@@ -101,6 +106,10 @@ const app = useAppStore()
 const { state } = storeToRefs(app)
 const settings = computed(() => state.value?.settings)
 const isOffDuty = computed(() => state.value?.timer.mode === 'off-duty')
+const hasUpdateBadge = computed(() => {
+  const st = state.value?.update?.status
+  return st === 'available' || st === 'downloaded'
+})
 
 const dutyTimeLabel = computed(() => {
   const today = state.value?.today
@@ -216,5 +225,12 @@ const presetLabel = computed(() => {
   background: var(--amber-soft);
   border-color: var(--amber);
   color: var(--amber-text);
+}
+
+.update-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 </style>

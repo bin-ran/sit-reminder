@@ -49,6 +49,10 @@ const api: BinranApi = {
     ipcRenderer.on('window:maximized', listener)
     return () => ipcRenderer.removeListener('window:maximized', listener)
   },
+  checkForUpdates: () => ipcRenderer.invoke('updater:check') as Promise<AppState>,
+  downloadUpdate: () => ipcRenderer.invoke('updater:download') as Promise<AppState>,
+  quitAndInstall: () => ipcRenderer.invoke('updater:install') as Promise<void>,
+  openReleasePage: () => ipcRenderer.invoke('updater:open-releases') as Promise<void>,
 }
 
 contextBridge.exposeInMainWorld('binran', api)

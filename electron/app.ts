@@ -22,7 +22,16 @@ import {
   persist,
 } from './store'
 import { timer, type BreakStartInfo } from './timer'
-import { createTray, destroyTray } from './tray'
+import { createTray, destroyTray, refreshTray } from './tray'
+import {
+  checkForUpdates,
+  disposeUpdater,
+  downloadUpdate,
+  getUpdateState,
+  initUpdater,
+  openReleasePage,
+  quitAndInstall,
+} from './updater'
 import {
   createMainWindow,
   getMainWindow,
@@ -81,6 +90,7 @@ export function buildState(): AppState {
     days: lastDays(7),
     insights: computeInsights(),
     shortcuts: getShortcutStatus(),
+    update: getUpdateState(),
   }
 }
 
@@ -294,6 +304,20 @@ function registerIpcHandlers(): void {
   ipcMain.handle('window:is-maximized', () => {
     return getMainWindow()?.isMaximized() ?? false
   })
+  ipcMain.handle('updater:check', async () => {
+    await checkForUpdates()
+    return buildState()
+  })
+  ipcMain.handle('updater:download', async () => {
+    await downloadUpdate()
+    return buildState()
+  })
+  ipcMain.handle('updater:install', () => {
+    quitAndInstall()
+  })
+  ipcMain.handle('updater:open-releases', () => {
+    openReleasePage()
+  })
 }
 
 function lockWorkstation(): void {
@@ -333,8 +357,22 @@ export function startApp(): void {
     addWater: () => {
       addWaterCup(1)
     },
+    checkForUpdates: () => {
+      showMainWindow()
+      void checkForUpdates()
+    },
     quit: () => app.quit(),
   })
+
+  initUpdater(
+    () => {
+      refreshTray()
+      broadcast()
+    },
+    (version) => {
+      showGentleNotification('发现新版本', `久坐提醒 v${version} 已发布，可在设置中查看或更新。`)
+    },
+  )
 
   timer.on('tick', () => broadcast())
 
@@ -395,6 +433,7 @@ export function startApp(): void {
 
   app.on('before-quit', () => {
     markQuitting()
+    disposeUpdater()
     unregisterShortcuts()
     timer.stop()
     destroyTray()

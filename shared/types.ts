@@ -112,6 +112,26 @@ export interface StatsInsights {
   yesterdaySedentarySeconds: number
 }
 
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+
+export interface UpdateState {
+  currentVersion: string
+  status: UpdateStatus
+  availableVersion: string | null
+  releaseNotes: string | null
+  downloadProgress: number | null
+  lastCheckedAt: string | null
+  errorMessage: string | null
+  releaseUrl: string
+}
+
 export interface AppState {
   timer: TimerSnapshot
   settings: Settings
@@ -119,4 +139,5 @@ export interface AppState {
   days: DayStats[]
   insights: StatsInsights
   shortcuts: ShortcutStatus
+  update: UpdateState
 }
