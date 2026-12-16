@@ -10,8 +10,11 @@ import {
   updateSettings,
 } from './store'
 
+export const LOCK_BUFFER_MS = 10_000
+
 export interface BreakStartInfo {
   origin: 'auto' | 'manual'
+  preview?: boolean
 }
 
 function minutesOf(hhmm: string): number {
@@ -45,6 +48,9 @@ class TimerEngine extends EventEmitter {
   private pendingSedentaryHour = new Date().getHours()
   private eyeCareElapsedSec = 0
   private waterElapsedSec = 0
+  private lockBufferEndAt = 0
+  private lockTriggered = false
+  private previewActive = false
   private lastInSchedule: boolean | null = null
   private scheduleOverride: 'none' | 'manual-on' | 'manual-off' = 'none'
   private handle: NodeJS.Timeout | null = null
@@ -91,6 +97,13 @@ class TimerEngine extends EventEmitter {
     const waterRemainingMs = !isOffDuty && settings.waterEnabled
       ? Math.max(0, settings.waterMinutes * 60 - this.waterElapsedSec) * 1000
       : null
+    const lockBufferRemainingMs
+      = this.mode === 'breaking'
+        && settings.breakWindowMode === 'lock-screen'
+        && !this.lockTriggered
+        && this.lockBufferEndAt > 0
+        ? Math.max(0, this.lockBufferEndAt - Date.now())
+        : null
 
     return {
       mode: this.mode,
@@ -100,12 +113,15 @@ class TimerEngine extends EventEmitter {
       pauseReason: this.pauseReason,
       eyeCareRemainingMs,
       waterRemainingMs,
+      lockBufferRemainingMs,
+      lockPreview: this.mode === 'breaking' && this.previewActive,
     }
   }
 
   pause(reason: 'manual' | 'idle' | 'dnd' = 'manual'): void {
     if (this.mode === 'paused' || this.mode === 'off-duty') return
     this.flushSedentary()
+    this.clearLockState()
     this.pausedFrom = this.mode
     this.pausedRemainingMs = Math.max(0, this.endAt - Date.now())
     this.mode = 'paused'
@@ -123,22 +139,28 @@ class TimerEngine extends EventEmitter {
     this.emit('change')
   }
 
-  startBreak(origin: 'auto' | 'manual' = 'manual'): void {
+  startBreak(origin: 'auto' | 'manual' = 'manual', preview = false): void {
     if (this.mode === 'breaking' || this.mode === 'off-duty') return
     this.flushSedentary()
+    const settings = getSettings()
     this.mode = 'breaking'
     this.phaseTotalMs = this.breakDurationMs()
     this.endAt = Date.now() + this.phaseTotalMs
     this.pauseReason = null
     this.autoPaused = false
-    if (origin === 'auto') addStat('prompts')
-    this.emit('break-start', { origin } satisfies BreakStartInfo)
+    this.previewActive = preview
+    this.lockTriggered = false
+    this.lockBufferEndAt
+      = settings.breakWindowMode === 'lock-screen' ? Date.now() + LOCK_BUFFER_MS : 0
+    if (origin === 'auto' && !preview) addStat('prompts')
+    this.emit('break-start', { origin, preview } satisfies BreakStartInfo)
     this.emit('change')
   }
 
   endBreak(): void {
     if (this.mode !== 'breaking') return
-    addStat('breaks')
+    if (!this.previewActive) addStat('breaks')
+    this.clearLockState()
     this.eyeCareElapsedSec = 0
     this.beginWorking()
     this.emit('break-end')
@@ -149,12 +171,31 @@ class TimerEngine extends EventEmitter {
   snooze(minutes?: number): void {
     if (this.mode === 'off-duty') return
     const delay = minutes && minutes > 0 ? minutes : getSettings().snoozeMinutes
-    if (this.mode === 'breaking') addStat('snoozes')
+    if (this.mode === 'breaking' && !this.previewActive) addStat('snoozes')
+    this.clearLockState()
     this.mode = 'working'
     this.phaseTotalMs = delay * 60_000
     this.endAt = Date.now() + this.phaseTotalMs
     this.pauseReason = null
     this.autoPaused = false
+    this.emit('change')
+  }
+
+  /** 立即锁定屏幕（缓冲倒计时期间手动触发） */
+  lockNow(): void {
+    if (this.mode !== 'breaking') return
+    this.previewActive = false
+    this.lockTriggered = true
+    this.lockBufferEndAt = 0
+    this.emit('lock-screen')
+    this.emit('change')
+  }
+
+  /** 系统已锁屏时取消尚未触发的缓冲计时 */
+  markScreenLocked(): void {
+    if (this.lockBufferEndAt <= 0) return
+    this.lockTriggered = true
+    this.lockBufferEndAt = 0
     this.emit('change')
   }
 
@@ -229,6 +270,9 @@ class TimerEngine extends EventEmitter {
       this.phaseTotalMs = this.breakDurationMs()
       this.endAt = Date.now() + this.phaseTotalMs
     }
+    if (after.breakWindowMode !== 'lock-screen') {
+      this.clearLockState()
+    }
     if (!after.eyeCareEnabled) this.eyeCareElapsedSec = 0
     if (!after.waterEnabled) this.waterElapsedSec = 0
 
@@ -275,8 +319,15 @@ class TimerEngine extends EventEmitter {
     this.autoPaused = false
   }
 
+  private clearLockState(): void {
+    this.lockBufferEndAt = 0
+    this.lockTriggered = false
+    this.previewActive = false
+  }
+
   private enterOffDuty(recordStat: boolean): void {
     this.flushSedentary()
+    this.clearLockState()
     this.mode = 'off-duty'
     this.endAt = 0
     this.pausedRemainingMs = 0
@@ -345,6 +396,22 @@ class TimerEngine extends EventEmitter {
       if (idleSeconds >= idleThreshold) this.pause('idle')
     } else if (this.mode === 'paused' && this.pauseReason === 'idle') {
       if (!settings.idlePauseEnabled || powerMonitor.getSystemIdleTime() < 30) this.resume()
+    }
+
+    // 锁屏缓冲倒计时结束
+    if (
+      this.mode === 'breaking'
+      && settings.breakWindowMode === 'lock-screen'
+      && !this.lockTriggered
+      && this.lockBufferEndAt > 0
+      && Date.now() >= this.lockBufferEndAt
+    ) {
+      this.lockTriggered = true
+      this.lockBufferEndAt = 0
+      if (!this.previewActive) {
+        this.emit('lock-screen')
+      }
+      this.emit('change')
     }
 
     // 阶段结束

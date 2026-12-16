@@ -57,20 +57,20 @@
             自定义休息提醒呈现强度，以及护眼和喝水辅助提醒
           </p>
         </div>
-        <button class="preview-btn" @click="app.breakNow()">
+        <button class="preview-btn" @click="app.previewBreak()">
           <span class="i-carbon-play-outline text-sm" />
           立即预览休息窗
         </button>
       </div>
 
-      <div class="mt-4 flex items-center justify-between rounded-xl bg-[var(--bg-soft)] p-3.5">
+      <div class="mt-4 flex items-center justify-between gap-4 rounded-xl bg-[var(--bg-soft)] p-3.5">
         <div>
           <p class="text-sm font-medium text-[var(--text-primary)]">休息提醒呈现方式</p>
           <p class="text-xs text-[var(--text-muted)]">
-            悬浮小窗温和不打断；全屏沉浸适合容易忽略提醒的时段
+            悬浮小窗温和；全屏沉浸强遮罩；系统锁屏会在 10 秒缓冲后锁定 Windows
           </p>
         </div>
-        <div class="segmented">
+        <div class="segmented shrink-0">
           <button
             class="seg-btn"
             :class="{ active: settings.breakWindowMode === 'floating' }"
@@ -84,6 +84,13 @@
             @click="app.updateSettings({ breakWindowMode: 'fullscreen' })"
           >
             全屏沉浸模式
+          </button>
+          <button
+            class="seg-btn"
+            :class="{ active: settings.breakWindowMode === 'lock-screen' }"
+            @click="app.updateSettings({ breakWindowMode: 'lock-screen' })"
+          >
+            系统锁屏
           </button>
         </div>
       </div>

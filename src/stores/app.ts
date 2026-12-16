@@ -75,6 +75,14 @@ export const useAppStore = defineStore('app', () => {
     state.value = await window.binran.breakNow()
   }
 
+  async function previewBreak(): Promise<void> {
+    state.value = await window.binran.previewBreak()
+  }
+
+  async function lockNow(): Promise<void> {
+    state.value = await window.binran.lockNow()
+  }
+
   async function skipBreak(): Promise<void> {
     state.value = await window.binran.skipBreak()
   }
@@ -123,6 +131,8 @@ export const useAppStore = defineStore('app', () => {
     pause,
     resume,
     breakNow,
+    previewBreak,
+    lockNow,
     skipBreak,
     snooze,
     extendWork,

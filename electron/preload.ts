@@ -7,6 +7,8 @@ const api: BinranApi = {
   pause: () => ipcRenderer.invoke('timer:pause') as Promise<AppState>,
   resume: () => ipcRenderer.invoke('timer:resume') as Promise<AppState>,
   breakNow: () => ipcRenderer.invoke('timer:break-now') as Promise<AppState>,
+  previewBreak: () => ipcRenderer.invoke('timer:preview-break') as Promise<AppState>,
+  lockNow: () => ipcRenderer.invoke('timer:lock-now') as Promise<AppState>,
   skipBreak: () => ipcRenderer.invoke('timer:skip-break') as Promise<AppState>,
   snooze: (minutes?: number) =>
     ipcRenderer.invoke('timer:snooze', minutes) as Promise<AppState>,

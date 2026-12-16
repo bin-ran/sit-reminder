@@ -1,4 +1,5 @@
-import { BrowserWindow, Notification, app, ipcMain, shell } from 'electron'
+import { BrowserWindow, Notification, app, ipcMain, powerMonitor, shell } from 'electron'
+import { execFile } from 'node:child_process'
 import { RHYTHM_PRESETS } from '../shared/presets'
 import type {
   AppState,
@@ -20,7 +21,7 @@ import {
   getStats,
   persist,
 } from './store'
-import { timer } from './timer'
+import { timer, type BreakStartInfo } from './timer'
 import { createTray, destroyTray } from './tray'
 import {
   createMainWindow,
@@ -55,7 +56,7 @@ const BOOLEAN_KEYS = [
 ] as const
 
 const SOUND_STYLES = new Set<SoundStyle>(['chime', 'bowl', 'drop', 'bell'])
-const BREAK_MODES = new Set<BreakWindowMode>(['floating', 'fullscreen'])
+const BREAK_MODES = new Set<BreakWindowMode>(['floating', 'fullscreen', 'lock-screen'])
 const THEME_MODES = new Set<ThemeMode>(['system', 'light', 'dark'])
 const PRESET_IDS = new Set<PresetId>(['standard', 'pomodoro', 'deep', 'eye2020', 'custom'])
 
@@ -225,6 +226,14 @@ function registerIpcHandlers(): void {
     timer.startBreak('manual')
     return buildState()
   })
+  ipcMain.handle('timer:preview-break', () => {
+    timer.startBreak('manual', true)
+    return buildState()
+  })
+  ipcMain.handle('timer:lock-now', () => {
+    timer.lockNow()
+    return buildState()
+  })
   ipcMain.handle('timer:skip-break', () => {
     timer.endBreak()
     return buildState()
@@ -287,8 +296,20 @@ function registerIpcHandlers(): void {
   })
 }
 
+function lockWorkstation(): void {
+  if (process.platform !== 'win32') return
+  execFile('rundll32.exe', ['user32.dll,LockWorkStation'], (error) => {
+    if (error) console.error('系统锁屏失败：', error)
+  })
+}
+
 function notifyBreakStart(): void {
   const settings = getSettings()
+  if (settings.breakWindowMode === 'lock-screen') {
+    showGentleNotification('该起来活动一下了', '10 秒后将自动锁定屏幕，请做好准备。')
+    playReminderSound()
+    return
+  }
   showGentleNotification(
     '该起来活动一下了',
     `连续坐了 ${settings.workMinutes} 分钟，休息 ${settings.breakMinutes} 分钟吧。`,
@@ -323,10 +344,18 @@ export function startApp(): void {
     broadcast()
   })
 
-  timer.on('break-start', () => {
-    notifyBreakStart()
+  timer.on('break-start', (info?: BreakStartInfo) => {
+    if (!info?.preview) notifyBreakStart()
     showBreakWindow()
     broadcast()
+  })
+
+  timer.on('lock-screen', () => {
+    lockWorkstation()
+  })
+
+  powerMonitor.on('lock-screen', () => {
+    timer.markScreenLocked()
   })
 
   timer.on('break-end', () => {

@@ -1,6 +1,6 @@
 export type PresetId = 'standard' | 'pomodoro' | 'deep' | 'eye2020' | 'custom'
 
-export type BreakWindowMode = 'floating' | 'fullscreen'
+export type BreakWindowMode = 'floating' | 'fullscreen' | 'lock-screen'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
@@ -71,6 +71,10 @@ export interface TimerSnapshot {
   eyeCareRemainingMs: number | null
   /** 距离下次喝水提醒剩余毫秒（未开启时为 null） */
   waterRemainingMs: number | null
+  /** 锁屏前缓冲剩余毫秒（未处于锁屏倒计时时为 null） */
+  lockBufferRemainingMs: number | null
+  /** 是否为设置页预览休息窗（预览态不会自动锁屏） */
+  lockPreview: boolean
 }
 
 export interface DailyStats {

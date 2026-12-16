@@ -5,6 +5,8 @@ export interface BinranApi {
   pause(): Promise<AppState>
   resume(): Promise<AppState>
   breakNow(): Promise<AppState>
+  previewBreak(): Promise<AppState>
+  lockNow(): Promise<AppState>
   skipBreak(): Promise<AppState>
   snooze(minutes?: number): Promise<AppState>
   extendWork(minutes?: number): Promise<AppState>

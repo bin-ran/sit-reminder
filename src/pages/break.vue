@@ -42,8 +42,40 @@
         />
       </div>
 
+      <!-- 锁屏缓冲倒计时卡片（10秒） -->
+      <div v-if="lockBufferSeconds !== null" class="lock-card mt-5 w-full">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="i-carbon-locked text-sm text-amber-300" />
+            <span class="text-xs font-semibold text-amber-100">
+              {{
+                isLockPreview
+                  ? `预览倒计时 ${lockBufferSeconds} 秒（不会真实锁屏）`
+                  : `将在 ${lockBufferSeconds} 秒后自动锁定屏幕`
+              }}
+            </span>
+          </div>
+          <span class="font-mono text-xs font-bold tabular-nums text-amber-300">
+            {{ lockBufferSeconds }}s
+          </span>
+        </div>
+        <div class="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            class="h-full rounded-full bg-amber-300 transition-all duration-300"
+            :style="{ width: `${lockBufferPercent}%` }"
+          />
+        </div>
+        <p class="mt-2 text-[11px] leading-4 text-white/60">
+          {{
+            isLockPreview
+              ? '正式提醒时若未点击推迟，倒计时结束会调用系统锁屏。'
+              : '请先保存手头工作，如需继续处理可点击下方「稍后提醒」。'
+          }}
+        </p>
+      </div>
+
       <!-- 动作引导卡片 -->
-      <div class="guide-card mt-5 w-full">
+      <div v-else class="guide-card mt-5 w-full">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="guide-tag">{{ guide.category }}</span>
@@ -60,7 +92,16 @@
       </div>
 
       <!-- 操作区 -->
-      <div class="mt-5 flex w-full items-center justify-center gap-2.5">
+      <div v-if="lockBufferSeconds !== null" class="mt-5 flex w-full items-center justify-center gap-2.5">
+        <button class="btn-lock flex-1" @click="lockNow">
+          <span class="i-carbon-locked text-base" />
+          立即锁屏
+        </button>
+        <button class="btn-ghost" @click="snooze">{{ snoozeLabel }}</button>
+        <button class="btn-ghost" @click="finish">取消</button>
+      </div>
+
+      <div v-else class="mt-5 flex w-full items-center justify-center gap-2.5">
         <button class="btn-primary flex-1" @click="finish">
           <span class="i-carbon-checkmark-filled text-base" />
           我休息好了
@@ -102,6 +143,19 @@ const today = computed(() => state.value?.today)
 
 const isFullscreen = computed(() => settings.value?.breakWindowMode === 'fullscreen')
 const countdown = computed(() => formatClock(timer.value?.remainingMs ?? 0))
+const isLockPreview = computed(() => Boolean(timer.value?.lockPreview))
+
+const lockBufferSeconds = computed(() => {
+  const ms = timer.value?.lockBufferRemainingMs
+  if (ms === null || ms === undefined) return null
+  return Math.max(0, Math.ceil(ms / 1000))
+})
+
+const lockBufferPercent = computed(() => {
+  const ms = timer.value?.lockBufferRemainingMs
+  if (ms === null || ms === undefined) return 0
+  return Math.min(100, Math.max(0, Math.round((ms / 10_000) * 100)))
+})
 
 const progress = computed(() => {
   const current = timer.value
@@ -165,6 +219,10 @@ function snooze(): void {
 
 function drinkWater(): void {
   app.addWater(1)
+}
+
+function lockNow(): void {
+  app.lockNow()
 }
 </script>
 
@@ -231,6 +289,14 @@ function drinkWater(): void {
   backdrop-filter: blur(8px);
 }
 
+.lock-card {
+  border-radius: 14px;
+  border: 1px solid rgba(252, 211, 77, 0.35);
+  background: rgba(217, 119, 6, 0.14);
+  padding: 13px 15px;
+  backdrop-filter: blur(8px);
+}
+
 .guide-tag {
   border-radius: 999px;
   background: rgba(91, 179, 129, 0.2);
@@ -260,6 +326,7 @@ function drinkWater(): void {
 }
 
 .btn-primary,
+.btn-lock,
 .btn-ghost,
 .btn-water {
   display: inline-flex;
@@ -282,6 +349,16 @@ function drinkWater(): void {
 
 .btn-primary:hover {
   background: #5fc28c;
+}
+
+.btn-lock {
+  border: none;
+  background: #eab367;
+  color: #1f1404;
+}
+
+.btn-lock:hover {
+  background: #f2c07a;
 }
 
 .btn-ghost {
