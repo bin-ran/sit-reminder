@@ -43,6 +43,12 @@ export interface Settings {
   theme: ThemeMode
   /** 开机自启开关 */
   autoLaunch: boolean
+  /** 自动上下班时段开关 */
+  workScheduleEnabled: boolean
+  /** 上班时间 HH:mm */
+  workStart: string
+  /** 下班时间 HH:mm */
+  workEnd: string
   /** 免打扰时段开关 */
   dndEnabled: boolean
   /** 免打扰开始时间 HH:mm */

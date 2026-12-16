@@ -265,6 +265,41 @@
                 <input
                   class="switch"
                   type="checkbox"
+                  :checked="settings.workScheduleEnabled"
+                  @change="toggleSetting('workScheduleEnabled', $event)"
+                />
+                <span>
+                  <span class="block text-sm text-[var(--text-primary)]">上下班时段</span>
+                  <span class="block text-xs text-[var(--text-muted)]">到点自动上下班</span>
+                </span>
+              </label>
+              <div
+                class="flex items-center gap-1.5"
+                :class="{ 'opacity-40 pointer-events-none': !settings.workScheduleEnabled }"
+              >
+                <TimePicker
+                  :model-value="settings.workStart"
+                  :disabled="!settings.workScheduleEnabled"
+                  label="上班时间"
+                  :presets="['08:30', '09:00', '09:30', '10:00']"
+                  @update:model-value="setTimeValue('workStart', $event)"
+                />
+                <span class="text-xs text-[var(--text-muted)]">至</span>
+                <TimePicker
+                  :model-value="settings.workEnd"
+                  :disabled="!settings.workScheduleEnabled"
+                  label="下班时间"
+                  :presets="['17:30', '18:00', '18:30', '19:00']"
+                  @update:model-value="setTimeValue('workEnd', $event)"
+                />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  class="switch"
+                  type="checkbox"
                   :checked="settings.dndEnabled"
                   @change="toggleSetting('dndEnabled', $event)"
                 />
@@ -274,21 +309,23 @@
                 </span>
               </label>
               <div
-                class="flex items-center gap-1"
+                class="flex items-center gap-1.5"
                 :class="{ 'opacity-40 pointer-events-none': !settings.dndEnabled }"
               >
-                <input
-                  class="time-input"
-                  type="time"
-                  :value="settings.dndStart"
-                  @change="setTime('dndStart', $event)"
+                <TimePicker
+                  :model-value="settings.dndStart"
+                  :disabled="!settings.dndEnabled"
+                  label="免打扰开始"
+                  :presets="['21:00', '22:00', '23:00', '00:00']"
+                  @update:model-value="setTimeValue('dndStart', $event)"
                 />
-                <span class="text-xs text-[var(--text-muted)]">-</span>
-                <input
-                  class="time-input"
-                  type="time"
-                  :value="settings.dndEnd"
-                  @change="setTime('dndEnd', $event)"
+                <span class="text-xs text-[var(--text-muted)]">至</span>
+                <TimePicker
+                  :model-value="settings.dndEnd"
+                  :disabled="!settings.dndEnabled"
+                  label="免打扰结束"
+                  :presets="['07:00', '08:00', '08:30', '09:00']"
+                  @update:model-value="setTimeValue('dndEnd', $event)"
                 />
               </div>
             </div>
@@ -357,6 +394,7 @@ import { RHYTHM_PRESETS, SOUND_OPTIONS } from '../../shared/presets'
 import type { Settings, SoundStyle, ThemeMode } from '../../shared/types'
 import { useAppStore } from '../stores/app'
 import { playChimeSound } from '../utils/sound'
+import TimePicker from './TimePicker.vue'
 
 const app = useAppStore()
 const { state } = storeToRefs(app)
@@ -392,6 +430,7 @@ type BooleanSettingKey =
   | 'waterEnabled'
   | 'shortcutsEnabled'
   | 'autoLaunch'
+  | 'workScheduleEnabled'
   | 'dndEnabled'
 
 function patchMinutes(
@@ -414,10 +453,12 @@ function toggleSetting(key: BooleanSettingKey, event: Event): void {
   app.updateSettings({ [key]: input.checked } as Partial<Settings>)
 }
 
-function setTime(key: 'dndStart' | 'dndEnd', event: Event): void {
-  const input = event.target as HTMLInputElement
-  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(input.value)) {
-    app.updateSettings({ [key]: input.value } as Partial<Settings>)
+function setTimeValue(
+  key: 'workStart' | 'workEnd' | 'dndStart' | 'dndEnd',
+  value: string,
+): void {
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    app.updateSettings({ [key]: value } as Partial<Settings>)
   }
 }
 
@@ -487,19 +528,8 @@ function auditionSound(style: SoundStyle): void {
   padding: 4px 6px;
 }
 
-.num-input:focus,
-.time-input:focus {
+.num-input:focus {
   border-color: var(--accent);
-}
-
-.time-input {
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  padding: 4px 6px;
-  font-size: 12px;
-  outline: none;
 }
 
 .preview-btn {

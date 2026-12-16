@@ -374,6 +374,12 @@ const heroTitle = computed(() => {
 const heroSubtitle = computed(() => {
   if (mode.value === 'off-duty') {
     const out = today.value?.clockOutTime
+    if (settings.value?.workScheduleEnabled) {
+      const range = `${settings.value.workStart} - ${settings.value.workEnd}`
+      return out
+        ? `已于 ${out} 下班 · 排班时段 ${range}（到点自动开始，或手动打卡）`
+        : `已暂停提醒 · 排班时段 ${range}（到点自动开始，或手动打卡）`
+    }
     return out
       ? `已于 ${out} 下班并暂停全部久坐、护眼与喝水提醒`
       : '已暂停全部久坐、护眼与喝水提醒，明天或随时点击上班打卡'

@@ -20,8 +20,8 @@ function minutesOf(hhmm: string): number {
   return Number.isFinite(total) ? total : 0
 }
 
-/** 支持跨午夜的免打扰时段判断 */
-function isWithinDnd(start: string, end: string, now: Date): boolean {
+/** 支持跨午夜的时间段判断 [start, end) */
+function isWithinTimeRange(start: string, end: string, now: Date): boolean {
   const s = minutesOf(start)
   const e = minutesOf(end)
   if (s === e) return false
@@ -45,12 +45,26 @@ class TimerEngine extends EventEmitter {
   private pendingSedentaryHour = new Date().getHours()
   private eyeCareElapsedSec = 0
   private waterElapsedSec = 0
+  private lastInSchedule: boolean | null = null
+  private scheduleOverride: 'none' | 'manual-on' | 'manual-off' = 'none'
   private handle: NodeJS.Timeout | null = null
 
   start(): void {
     if (this.handle) return
-    recordClockIn()
-    this.beginWorking()
+    const settings = getSettings()
+    if (settings.workScheduleEnabled) {
+      const inSchedule = isWithinTimeRange(settings.workStart, settings.workEnd, new Date())
+      this.lastInSchedule = inSchedule
+      if (inSchedule) {
+        recordClockIn()
+        this.beginWorking()
+      } else {
+        this.enterOffDuty(false)
+      }
+    } else {
+      recordClockIn()
+      this.beginWorking()
+    }
     this.handle = setInterval(() => this.tick(), 1000)
   }
 
@@ -168,27 +182,30 @@ class TimerEngine extends EventEmitter {
   }
 
   /** 上班打卡：开启新工作周期并恢复所有提醒 */
-  clockIn(): void {
+  clockIn(origin: 'manual' | 'auto' = 'manual'): void {
+    const settings = getSettings()
+    if (origin === 'manual' && settings.workScheduleEnabled) {
+      const inSchedule = isWithinTimeRange(settings.workStart, settings.workEnd, new Date())
+      this.scheduleOverride = inSchedule ? 'none' : 'manual-on'
+    }
     this.eyeCareElapsedSec = 0
     this.waterElapsedSec = 0
     recordClockIn()
     this.beginWorking()
+    if (origin === 'auto') this.emit('auto-clock-in')
     this.emit('change')
   }
 
   /** 下班打卡：结算久坐时长并停止全部提醒，直到下次上班 */
-  clockOut(): void {
+  clockOut(origin: 'manual' | 'auto' = 'manual'): void {
     if (this.mode === 'off-duty') return
-    this.flushSedentary()
-    this.mode = 'off-duty'
-    this.endAt = 0
-    this.pausedRemainingMs = 0
-    this.phaseTotalMs = this.workDurationMs()
-    this.pauseReason = null
-    this.autoPaused = false
-    this.eyeCareElapsedSec = 0
-    this.waterElapsedSec = 0
-    recordClockOut()
+    const settings = getSettings()
+    if (origin === 'manual' && settings.workScheduleEnabled) {
+      const inSchedule = isWithinTimeRange(settings.workStart, settings.workEnd, new Date())
+      this.scheduleOverride = inSchedule ? 'manual-off' : 'none'
+    }
+    this.enterOffDuty(true)
+    if (origin === 'auto') this.emit('auto-clock-out')
     this.emit('change')
   }
 
@@ -214,6 +231,30 @@ class TimerEngine extends EventEmitter {
     }
     if (!after.eyeCareEnabled) this.eyeCareElapsedSec = 0
     if (!after.waterEnabled) this.waterElapsedSec = 0
+
+    const scheduleChanged
+      = after.workScheduleEnabled !== before.workScheduleEnabled
+      || after.workStart !== before.workStart
+      || after.workEnd !== before.workEnd
+
+    if (scheduleChanged) {
+      this.scheduleOverride = 'none'
+      if (after.workScheduleEnabled) {
+        const inSchedule = isWithinTimeRange(after.workStart, after.workEnd, new Date())
+        this.lastInSchedule = inSchedule
+        if (inSchedule && this.mode === 'off-duty') {
+          this.eyeCareElapsedSec = 0
+          this.waterElapsedSec = 0
+          recordClockIn()
+          this.beginWorking()
+        } else if (!inSchedule && this.mode !== 'off-duty') {
+          this.enterOffDuty(true)
+        }
+      } else {
+        this.lastInSchedule = null
+      }
+    }
+
     this.emit('change')
     return after
   }
@@ -234,6 +275,19 @@ class TimerEngine extends EventEmitter {
     this.autoPaused = false
   }
 
+  private enterOffDuty(recordStat: boolean): void {
+    this.flushSedentary()
+    this.mode = 'off-duty'
+    this.endAt = 0
+    this.pausedRemainingMs = 0
+    this.phaseTotalMs = this.workDurationMs()
+    this.pauseReason = null
+    this.autoPaused = false
+    this.eyeCareElapsedSec = 0
+    this.waterElapsedSec = 0
+    if (recordStat) recordClockOut()
+  }
+
   private flushSedentary(): void {
     if (this.pendingSedentary > 0) {
       addSedentarySeconds(this.pendingSedentary, this.pendingSedentaryHour)
@@ -242,15 +296,36 @@ class TimerEngine extends EventEmitter {
   }
 
   private tick(): void {
+    const settings = getSettings()
+    const now = new Date()
+
+    // 自动上下班排班检测：仅在跨越上下班边界时切换，尊重用户的手动打卡覆盖
+    if (settings.workScheduleEnabled) {
+      const inSchedule = isWithinTimeRange(settings.workStart, settings.workEnd, now)
+      if (this.lastInSchedule !== null && inSchedule !== this.lastInSchedule) {
+        this.scheduleOverride = 'none'
+        if (inSchedule && this.mode === 'off-duty') {
+          this.lastInSchedule = inSchedule
+          this.clockIn('auto')
+        } else if (!inSchedule && this.mode !== 'off-duty') {
+          this.lastInSchedule = inSchedule
+          this.clockOut('auto')
+        }
+      }
+      this.lastInSchedule = inSchedule
+      if (this.scheduleOverride === 'none') {
+        if (inSchedule && this.mode === 'off-duty') this.clockIn('auto')
+        else if (!inSchedule && this.mode !== 'off-duty') this.clockOut('auto')
+      }
+    }
+
     if (this.mode === 'off-duty') {
       this.emit('tick', this.snapshot())
       return
     }
 
-    const settings = getSettings()
-    const now = new Date()
     const dndActive
-      = settings.dndEnabled && isWithinDnd(settings.dndStart, settings.dndEnd, now)
+      = settings.dndEnabled && isWithinTimeRange(settings.dndStart, settings.dndEnd, now)
     const idleSeconds = settings.idlePauseEnabled ? powerMonitor.getSystemIdleTime() : 0
     const idleThreshold = settings.idleThresholdMinutes * 60
 

@@ -27,6 +27,12 @@
         <p class="mt-1 text-[11px] text-[var(--text-secondary)]">
           {{ dutyTimeLabel }}
         </p>
+        <p
+          v-if="settings?.workScheduleEnabled"
+          class="mt-0.5 font-mono text-[10.5px] text-[var(--text-muted)]"
+        >
+          排班 {{ settings.workStart }} - {{ settings.workEnd }}
+        </p>
         <button
           v-if="isOffDuty"
           class="duty-btn duty-in mt-2.5"

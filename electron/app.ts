@@ -50,6 +50,7 @@ const BOOLEAN_KEYS = [
   'waterEnabled',
   'shortcutsEnabled',
   'autoLaunch',
+  'workScheduleEnabled',
   'dndEnabled',
 ] as const
 
@@ -107,7 +108,7 @@ function sanitizePatch(input: unknown): Partial<Settings> {
     const value = raw[key]
     if (typeof value === 'boolean') (patch as Record<string, boolean>)[key] = value
   }
-  for (const key of ['dndStart', 'dndEnd'] as const) {
+  for (const key of ['workStart', 'workEnd', 'dndStart', 'dndEnd'] as const) {
     const value = raw[key]
     if (typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
       patch[key] = value
@@ -347,6 +348,17 @@ export function startApp(): void {
   timer.on('water-due', () => {
     showGentleNotification('喝水提醒', '补充一小杯温水，保持身体水分均衡。')
     playReminderSound()
+    broadcast()
+  })
+
+  timer.on('auto-clock-in', () => {
+    showGentleNotification('上班时间到了', '已自动开启久坐、护眼与喝水提醒。')
+    broadcast()
+  })
+
+  timer.on('auto-clock-out', () => {
+    hideBreakWindow()
+    showGentleNotification('下班时间到了', '今天辛苦了，已自动停止全部提醒。')
     broadcast()
   })
 
