@@ -132,6 +132,7 @@ class TimerEngine extends EventEmitter {
 
   resume(): void {
     if (this.mode !== 'paused') return
+    if (this.isDndActive()) return
     this.mode = this.pausedFrom
     this.endAt = Date.now() + this.pausedRemainingMs
     this.pauseReason = null
@@ -263,9 +264,17 @@ class TimerEngine extends EventEmitter {
   applySettings(patch: Partial<Settings>): Settings {
     const before = getSettings()
     const after = updateSettings(patch)
-    if (this.mode === 'working' && after.workMinutes !== before.workMinutes) {
+    if (
+      after.workMinutes !== before.workMinutes
+      && (this.mode === 'working'
+        || (this.mode === 'paused' && this.pausedFrom === 'working'))
+    ) {
       this.phaseTotalMs = this.workDurationMs()
-      this.endAt = Date.now() + this.phaseTotalMs
+      if (this.mode === 'working') {
+        this.endAt = Date.now() + this.phaseTotalMs
+      } else {
+        this.pausedRemainingMs = this.phaseTotalMs
+      }
     } else if (this.mode === 'breaking' && after.breakMinutes !== before.breakMinutes) {
       this.phaseTotalMs = this.breakDurationMs()
       this.endAt = Date.now() + this.phaseTotalMs
@@ -299,8 +308,31 @@ class TimerEngine extends EventEmitter {
       }
     }
 
+    // 免打扰配置变更后立即同步状态，避免多走一秒才切换
+    if (this.mode !== 'off-duty') {
+      if (this.isDndActive() && this.mode !== 'paused') {
+        this.flushSedentary()
+        this.clearLockState()
+        this.pausedFrom = this.mode
+        this.pausedRemainingMs = Math.max(0, this.endAt - Date.now())
+        this.mode = 'paused'
+        this.pauseReason = 'dnd'
+        this.autoPaused = true
+      } else if (!this.isDndActive() && this.mode === 'paused' && this.pauseReason === 'dnd') {
+        this.mode = this.pausedFrom
+        this.endAt = Date.now() + this.pausedRemainingMs
+        this.pauseReason = null
+        this.autoPaused = false
+      }
+    }
+
     this.emit('change')
     return after
+  }
+
+  private isDndActive(now = new Date()): boolean {
+    const settings = getSettings()
+    return settings.dndEnabled && isWithinTimeRange(settings.dndStart, settings.dndEnd, now)
   }
 
   private workDurationMs(): number {
@@ -312,8 +344,17 @@ class TimerEngine extends EventEmitter {
   }
 
   private beginWorking(): void {
-    this.mode = 'working'
     this.phaseTotalMs = this.workDurationMs()
+    if (this.isDndActive()) {
+      this.pausedFrom = 'working'
+      this.pausedRemainingMs = this.phaseTotalMs
+      this.mode = 'paused'
+      this.endAt = 0
+      this.pauseReason = 'dnd'
+      this.autoPaused = true
+      return
+    }
+    this.mode = 'working'
     this.endAt = Date.now() + this.phaseTotalMs
     this.pauseReason = null
     this.autoPaused = false
@@ -375,8 +416,7 @@ class TimerEngine extends EventEmitter {
       return
     }
 
-    const dndActive
-      = settings.dndEnabled && isWithinTimeRange(settings.dndStart, settings.dndEnd, now)
+    const dndActive = this.isDndActive(now)
     const idleSeconds = settings.idlePauseEnabled ? powerMonitor.getSystemIdleTime() : 0
     const idleThreshold = settings.idleThresholdMinutes * 60
 

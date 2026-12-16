@@ -82,7 +82,11 @@ function refresh(): void {
       : { label: '下班打卡（暂停今日提醒）', click: () => timer.clockOut() },
     { type: 'separator' },
     snapshot.mode === 'paused'
-      ? { label: '继续计时', enabled: !isOffDuty, click: () => timer.resume() }
+      ? {
+          label: '继续计时',
+          enabled: !isOffDuty && snapshot.pauseReason !== 'dnd',
+          click: () => timer.resume(),
+        }
       : { label: '暂停计时', enabled: !isOffDuty, click: () => timer.pause('manual') },
     {
       label: '立即休息',

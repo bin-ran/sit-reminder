@@ -86,6 +86,12 @@
                 <button
                   v-if="mode === 'paused'"
                   class="btn-primary"
+                  :disabled="timer?.pauseReason === 'dnd'"
+                  :title="
+                    timer?.pauseReason === 'dnd'
+                      ? '免打扰时段内已暂停，结束后自动恢复'
+                      : undefined
+                  "
                   @click="app.resume()"
                 >
                   <span class="i-carbon-play-filled-alt text-sm" />
@@ -465,8 +471,13 @@ const eyeCareNextLabel = computed(() => {
   color: #fff;
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
